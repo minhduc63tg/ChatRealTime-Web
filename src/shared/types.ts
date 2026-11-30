@@ -93,6 +93,8 @@ export type ConversationMember = {
   nickname?: string | null;
   lastReadAt?: string | null;
   lastReadMessageId?: string | null;
+  online?: boolean;
+  lastActiveAt?: string | null;
 };
 
 export type Conversation = {
@@ -110,6 +112,9 @@ export type Conversation = {
   isPinned?: boolean;
   isMuted?: boolean;
   notificationsEnabled?: boolean;
+  /** Vai trò của người xem trong nhóm: leader | deputy | member. */
+  role?: string;
+  pinnedMessageIds: string[];
   members: ConversationMember[];
 };
 
@@ -120,8 +125,11 @@ export type Message = {
   conversationId: string;
   senderId: number;
   senderName: string;
+  senderAvatar: string | null;
   content: string;
   type: string;
+  /** sent | delivered | seen (tính theo người nhận). */
+  status: string;
   mediaUrl: string;
   fileName: string;
   fileSize: number;

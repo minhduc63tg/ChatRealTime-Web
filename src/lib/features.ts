@@ -3,8 +3,8 @@
  * W4: messages, friends · W5: settings, ai · W6: calls · W7: admin, moderator.
  */
 export const FEATURES = {
-  messages: false,
-  friends: false,
+  messages: true,
+  friends: true,
   settings: false,
   ai: false,
   calls: false,

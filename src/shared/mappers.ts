@@ -158,6 +158,8 @@ export function mapConversation(raw: any): Conversation {
     isPinned: Boolean(raw?.isPinned ?? raw?.pinned),
     isMuted: Boolean(raw?.isMuted ?? raw?.muted),
     notificationsEnabled: Boolean(raw?.viewerSettings?.notificationsEnabled ?? raw?.notificationsEnabled ?? true),
+    role: raw?.role ? String(raw.role) : undefined,
+    pinnedMessageIds: Array.isArray(raw?.pinnedMessageIds) ? raw.pinnedMessageIds.map(String) : [],
     members: (raw?.members || []).map((m: any) => ({
       userId: Number(m?.userId || 0),
       fullName: String(m?.fullName || m?.displayName || m?.name || "Người dùng"),
@@ -166,6 +168,8 @@ export function mapConversation(raw: any): Conversation {
       nickname: m?.nickname || null,
       lastReadAt: m?.lastReadAt ? String(m.lastReadAt) : null,
       lastReadMessageId: m?.lastReadMessageId ? String(m.lastReadMessageId) : null,
+      online: Boolean(m?.online),
+      lastActiveAt: m?.lastActiveAt ? String(m.lastActiveAt) : null,
     })),
   };
 }
@@ -196,7 +200,9 @@ export function mapMessage(raw: any, viewerId?: number | null): Message {
     conversationId: String(raw?.conversationId ?? ""),
     senderId: Number(raw?.senderId || 0),
     senderName: String(raw?.senderName || raw?.senderFullName || "Người dùng"),
+    senderAvatar: resolveAssetUrl(raw?.senderAvatar),
     content: String(raw?.content ?? raw?.text ?? ""),
+    status: String(raw?.status || "sent"),
     type: raw?.type ? String(raw.type) : "text",
     mediaUrl: resolveAssetUrl(raw?.mediaUrl) || "",
     fileName: raw?.fileName ? String(raw.fileName) : "",

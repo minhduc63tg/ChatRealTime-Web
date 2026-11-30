@@ -170,16 +170,26 @@ export const api = {
   },
   sendMessage: (
     conversationId: string,
-    payload: { type?: string; text?: string; mediaUrl?: string; fileName?: string; fileSize?: number; replyToId?: string; meta?: any },
+    payload: { type?: string; text?: string; mediaUrl?: string; fileName?: string; fileSize?: number; mimeType?: string; replyToId?: string; meta?: any },
     viewerId?: number,
   ) => request(`/chat/conversations/${enc(conversationId)}/messages`, { method: "POST", body: payload }).then((r) => mapMessage(r.message, viewerId)),
   uploadChatFile: (conversationId: string, payload: { fileName: string; contentType: string; base64Data: string }) =>
-    request<{ fileUrl: string; fileName?: string; size?: number }>(`/chat/conversations/${enc(conversationId)}/messages/upload-base64`, {
+    request<{ fileUrl: string; fileName?: string; size?: number; contentType?: string }>(`/chat/conversations/${enc(conversationId)}/messages/upload-base64`, {
       method: "POST",
       body: payload,
     }),
   markRead: (conversationId: string, lastReadMessageId?: string) =>
     request(`/chat/conversations/${enc(conversationId)}/messages/read`, { method: "PATCH", body: lastReadMessageId ? { lastReadMessageId } : {} }),
+  /** Xóa tin ở phía mình. */
+  deleteMessage: (id: string) => request(`/chat/messages/${enc(id)}`, { method: "DELETE" }),
+  sharedContent: (conversationId: string, viewerId?: number) =>
+    request<{ photosVideos: any[]; files: any[]; links: any[] }>(`/chat/conversations/${enc(conversationId)}/shared`).then((r) => ({
+      photosVideos: (r.photosVideos || []).map((m) => mapMessage(m, viewerId)),
+      files: (r.files || []).map((m) => mapMessage(m, viewerId)),
+      links: (r.links || []).map((m) => mapMessage(m, viewerId)),
+    })),
+  setNickname: (id: string, userId: number, nickname: string | null) =>
+    request(`/chat/conversations/${enc(id)}/members/${userId}/nickname`, { method: "PATCH", body: { nickname } }),
   recallMessage: (id: string, scope: "me" | "all" = "all") => request(`/chat/messages/${enc(id)}/recall`, { method: "PATCH", body: { scope } }),
   reactMessage: (id: string, type: string) => request(`/chat/messages/${enc(id)}/reaction`, { method: "POST", body: { type } }),
   unreactMessage: (id: string) => request(`/chat/messages/${enc(id)}/reaction`, { method: "DELETE" }),
