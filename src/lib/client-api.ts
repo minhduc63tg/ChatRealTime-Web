@@ -1,0 +1,236 @@
+"use client";
+
+import {
+  mapAuthUser,
+  mapConversation,
+  mapFeedPost,
+  mapMessage,
+  mapNotification,
+  mapPublicPost,
+  mapAuthor,
+  resolveAssetUrl,
+} from "@/shared/mappers";
+import type { AuthUser, Relationship } from "@/shared/types";
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public data?: any) {
+    super(message);
+  }
+}
+
+/** Gọi backend qua BFF (/api/backend/*): cookie httpOnly tự đi kèm, token không lộ ra JS. */
+export async function request<T = any>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const res = await fetch(`/api/backend${path.startsWith("/") ? path : `/${path}`}`, {
+    method: init.method || "GET",
+    headers: init.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    credentials: "same-origin",
+    signal: init.signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = Array.isArray(data?.message) ? data.message[0] : data?.message;
+    if (res.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event("zc:unauthorized"));
+    throw new ApiError(String(message || `Lỗi ${res.status}`), res.status, data);
+  }
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  // ── Auth ─────────────────────────────────────────────
+  me: () => request("/auth/me").then((r) => mapAuthUser(r.user ?? r)),
+  login: (emailOrPhone: string, password: string) =>
+    request("/auth/login", { method: "POST", body: { emailOrPhone, password } }).then((r) => mapAuthUser(r.user)),
+  register: (payload: { emailOrPhone: string; password: string; fullName: string; dateOfBirth?: string; gender?: string }) =>
+    request<{ requiresVerification?: boolean; emailOrPhone?: string; verificationCode?: string; message?: string; user?: any }>("/auth/register", {
+      method: "POST",
+      body: payload,
+    }),
+  verifyRegistration: (emailOrPhone: string, code: string) =>
+    request("/auth/verify-registration", { method: "POST", body: { emailOrPhone, code } }).then((r) => mapAuthUser(r.user)),
+  resendVerification: (emailOrPhone: string) =>
+    request<{ message: string; verificationCode?: string }>("/auth/resend-verification", { method: "POST", body: { emailOrPhone } }),
+  forgotPassword: (emailOrPhone: string) =>
+    request<{ message: string; resetCode?: string }>("/auth/forgot-password", { method: "POST", body: { emailOrPhone } }),
+  resetPassword: (emailOrPhone: string, code: string, newPassword: string) =>
+    request<{ message: string }>("/auth/reset-password", { method: "POST", body: { emailOrPhone, code, newPassword } }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ message: string }>("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }),
+  updateProfile: (payload: { fullName?: string; avatarUrl?: string; dateOfBirth?: string | null; gender?: number | null }) =>
+    request("/auth/me", { method: "PUT", body: payload }).then((r) => mapAuthUser(r.user)),
+  uploadAvatar: (payload: { fileName: string; contentType: string; base64Data: string }) =>
+    request<{ fileUrl: string }>("/auth/avatar-upload-base64", { method: "POST", body: payload }).then((r) => r.fileUrl),
+  logout: () =>
+    fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).then(() => undefined),
+  checkUsername: (username: string) =>
+    request<{ username: string; valid: boolean; available: boolean; message?: string }>(`/social/username/check?username=${enc(username)}`),
+  changeUsername: (username: string) =>
+    request("/social/username", { method: "PUT", body: { username } }).then((r) => mapAuthUser(r.user)),
+  getSettings: () => request<{ settings: Record<string, boolean> }>("/social/settings").then((r) => r.settings),
+  saveSettings: (payload: Record<string, boolean>) =>
+    request<{ settings: Record<string, boolean> }>("/social/settings", { method: "PUT", body: payload }).then((r) => r.settings),
+
+  // ── Bài viết ─────────────────────────────────────────
+  feed: (limit = 40) => request<{ posts: any[] }>(`/social/feed?limit=${limit}`).then((r) => r.posts.map(mapFeedPost)),
+  publicPost: (id: string) => request(`/public/posts/${enc(id)}`).then((r) => mapPublicPost(r.post)),
+  publicComments: (id: string, page = 1) =>
+    request(`/public/posts/${enc(id)}/comments?page=${page}&limit=30`).then((r) => ({
+      ...r,
+      comments: r.comments.map(function map(c: any): any {
+        return { ...c, author: mapAuthor(c.author), replies: (c.replies || []).map(map) };
+      }),
+    })),
+  userPostsPublic: (username: string, cursor?: string) =>
+    request(`/public/users/${enc(username)}/posts?limit=10${cursor ? `&cursor=${enc(cursor)}` : ""}`).then((r) => ({
+      ...r,
+      posts: r.posts.map(mapPublicPost),
+    })),
+  createPost: (payload: { content?: string; mediaUrl?: string | null; visibility?: string; sharedPostId?: string }) =>
+    request("/social/posts", { method: "POST", body: payload }).then((r) => mapFeedPost(r.post)),
+  updatePost: (id: string, payload: { content?: string; mediaUrl?: string | null; visibility?: string }) =>
+    request(`/social/posts/${enc(id)}`, { method: "PATCH", body: payload }).then((r) => mapFeedPost(r.post)),
+  deletePost: (id: string) => request(`/social/posts/${enc(id)}`, { method: "DELETE" }),
+  reactPost: (id: string, type = "like") => request(`/social/posts/${enc(id)}/reaction`, { method: "POST", body: { type } }).then((r) => mapFeedPost(r.post)),
+  unreactPost: (id: string) => request(`/social/posts/${enc(id)}/reaction`, { method: "DELETE" }).then((r) => mapFeedPost(r.post)),
+  postReactions: (id: string) =>
+    request<{ reactions: any[] }>(`/social/posts/${enc(id)}/reactions`).then((r) =>
+      r.reactions.map((x) => ({ ...x, avatarUrl: resolveAssetUrl(x.avatarUrl) })),
+    ),
+  savePost: (id: string) => request(`/social/posts/${enc(id)}/save`, { method: "POST" }),
+  unsavePost: (id: string) => request(`/social/posts/${enc(id)}/save`, { method: "DELETE" }),
+  savedPosts: () => request<{ posts: any[] }>("/social/posts/saved").then((r) => r.posts.map(mapFeedPost)),
+  uploadPostMedia: (payload: { fileName: string; contentType: string; base64Data: string }) =>
+    request<{ mediaUrl: string }>("/social/posts/upload-base64", { method: "POST", body: payload }).then((r) => r.mediaUrl),
+  addComment: (postId: string, content: string, parentCommentId?: string | null, imageUrl?: string | null) =>
+    request(`/social/posts/${enc(postId)}/comments`, { method: "POST", body: { content, parentCommentId: parentCommentId || null, imageUrl: imageUrl || null } }),
+  deleteComment: (id: string) => request(`/social/comments/${enc(id)}`, { method: "DELETE" }),
+  reactComment: (id: string, type = "like") => request(`/social/comments/${enc(id)}/reaction`, { method: "POST", body: { type } }),
+  unreactComment: (id: string) => request(`/social/comments/${enc(id)}/reaction`, { method: "DELETE" }),
+  uploadCommentImage: (payload: { fileName: string; contentType: string; base64Data: string }) =>
+    request<{ mediaUrl: string }>("/social/comments/upload-base64", { method: "POST", body: payload }).then((r) => r.mediaUrl),
+  report: (payload: { targetType: string; targetId: string | number; reason: string; details?: string }) =>
+    request<{ message: string }>("/social/reports", { method: "POST", body: payload }),
+
+  // ── Người dùng / bạn bè ──────────────────────────────
+  userRelationship: (userId: number) =>
+    request<{ user: any; relationship: Relationship }>(`/social/users/${userId}/profile`).then((r) => r.relationship),
+  searchUsers: (q: string) =>
+    request<{ users: any[] }>(`/social/users/search?q=${enc(q)}`).then((r) =>
+      r.users.map((u) => ({ ...u, avatarUrl: resolveAssetUrl(u.avatarUrl) })),
+    ),
+  friends: () =>
+    request<{ friends: any[] }>("/social/friends").then((r) =>
+      r.friends.map((f) => ({
+        id: Number(f.id || f.userId || 0),
+        name: String(f.fullName || f.displayName || "Người dùng"),
+        username: f.username || null,
+        avatarUrl: resolveAssetUrl(f.avatarUrl),
+        status: String(f.status || "accepted"),
+        requestedByMe: Boolean(f.requestedByMe),
+        isOnline: Boolean(f.isOnline),
+        lastActiveAt: f.lastActiveAt || null,
+      })),
+    ),
+  friendRequests: () =>
+    request<{ requests: any[] }>("/social/friends/requests").then((r) =>
+      (r.requests || []).map((x) => ({ ...x, avatarUrl: resolveAssetUrl(x.avatarUrl) })),
+    ),
+  sendFriendRequest: (userId: number) => request("/social/friends/request", { method: "POST", body: { userId } }),
+  acceptFriend: (userId: number) => request(`/social/friends/${userId}/accept`, { method: "POST" }),
+  removeFriend: (userId: number) => request(`/social/friends/${userId}`, { method: "DELETE" }),
+  blockUser: (userId: number) => request(`/social/users/${userId}/block`, { method: "POST" }),
+  unblockUser: (userId: number) => request(`/social/users/${userId}/block`, { method: "DELETE" }),
+  blockedUsers: () =>
+    request<{ users: any[] }>("/social/blocked-users").then((r) =>
+      (r.users || []).map((u: any) => ({ ...u, avatarUrl: resolveAssetUrl(u.avatarUrl) })),
+    ),
+
+  // ── Thông báo ────────────────────────────────────────
+  notifications: () => request<{ notifications: any[] }>("/social/notifications").then((r) => r.notifications.map(mapNotification)),
+  readNotification: (id: string) => request(`/social/notifications/${enc(id)}/read`, { method: "PATCH" }),
+  readAllNotifications: () => request("/social/notifications/read-all", { method: "PATCH" }),
+  deleteNotification: (id: string) => request(`/social/notifications/${enc(id)}`, { method: "DELETE" }),
+
+  // ── Chat ─────────────────────────────────────────────
+  conversations: () => request<{ conversations: any[] }>("/chat/conversations").then((r) => r.conversations.map(mapConversation)),
+  conversation: (id: string) => request(`/chat/conversations/${enc(id)}`).then((r) => mapConversation(r.conversation)),
+  createDirect: (userId: number) => request("/chat/conversations/direct", { method: "POST", body: { userId } }).then((r) => mapConversation(r.conversation)),
+  createGroup: (name: string, memberIds: number[]) =>
+    request("/chat/conversations/group", { method: "POST", body: { name, memberIds } }).then((r) => mapConversation(r.conversation)),
+  messages: (conversationId: string, opts: { beforeId?: string; limit?: number; q?: string } = {}, viewerId?: number) => {
+    const qs = new URLSearchParams();
+    if (opts.beforeId) qs.set("beforeId", opts.beforeId);
+    qs.set("limit", String(opts.limit || 30));
+    if (opts.q) qs.set("q", opts.q);
+    return request<{ messages: any[] }>(`/chat/conversations/${enc(conversationId)}/messages?${qs}`).then((r) =>
+      r.messages.map((m) => mapMessage(m, viewerId)),
+    );
+  },
+  sendMessage: (
+    conversationId: string,
+    payload: { type?: string; text?: string; mediaUrl?: string; fileName?: string; fileSize?: number; replyToId?: string; meta?: any },
+    viewerId?: number,
+  ) => request(`/chat/conversations/${enc(conversationId)}/messages`, { method: "POST", body: payload }).then((r) => mapMessage(r.message, viewerId)),
+  uploadChatFile: (conversationId: string, payload: { fileName: string; contentType: string; base64Data: string }) =>
+    request<{ fileUrl: string; fileName?: string; size?: number }>(`/chat/conversations/${enc(conversationId)}/messages/upload-base64`, {
+      method: "POST",
+      body: payload,
+    }),
+  markRead: (conversationId: string, lastReadMessageId?: string) =>
+    request(`/chat/conversations/${enc(conversationId)}/messages/read`, { method: "PATCH", body: lastReadMessageId ? { lastReadMessageId } : {} }),
+  recallMessage: (id: string, scope: "me" | "all" = "all") => request(`/chat/messages/${enc(id)}/recall`, { method: "PATCH", body: { scope } }),
+  reactMessage: (id: string, type: string) => request(`/chat/messages/${enc(id)}/reaction`, { method: "POST", body: { type } }),
+  unreactMessage: (id: string) => request(`/chat/messages/${enc(id)}/reaction`, { method: "DELETE" }),
+  pinMessage: (id: string, pinned: boolean) => request(`/chat/messages/${enc(id)}/pin`, { method: pinned ? "PATCH" : "DELETE" }),
+  forwardMessage: (id: string, targetConversationId: string) =>
+    request(`/chat/messages/${enc(id)}/forward`, { method: "POST", body: { targetConversationId } }),
+  pinConversation: (id: string, pinned: boolean) => request(`/chat/conversations/${enc(id)}/pin`, { method: pinned ? "PATCH" : "DELETE" }),
+  muteConversation: (id: string, muted: boolean) => request(`/chat/conversations/${enc(id)}/mute`, { method: "PATCH", body: { muted, mutedUntil: null } }),
+  clearConversation: (id: string) => request(`/chat/conversations/${enc(id)}/messages`, { method: "DELETE" }),
+  renameGroup: (id: string, name: string) => request(`/chat/conversations/${enc(id)}/profile`, { method: "PATCH", body: { name } }),
+  addMember: (id: string, userId: number) => request(`/chat/conversations/${enc(id)}/members`, { method: "POST", body: { userId } }),
+  removeMember: (id: string, userId: number) => request(`/chat/conversations/${enc(id)}/members/${userId}`, { method: "DELETE" }),
+  setDeputy: (id: string, userId: number | null) => request(`/chat/conversations/${enc(id)}/deputy`, { method: "PATCH", body: { userId } }),
+  transferLeader: (id: string, userId: number) => request(`/chat/conversations/${enc(id)}/leader`, { method: "PATCH", body: { userId } }),
+  leaveGroup: (id: string) => request(`/chat/conversations/${enc(id)}/leave`, { method: "DELETE" }),
+  dissolveGroup: (id: string) => request(`/chat/conversations/${enc(id)}`, { method: "DELETE" }),
+  logCall: (payload: Record<string, unknown>) => request("/social/calls", { method: "POST", body: payload }),
+
+  // ── AI ───────────────────────────────────────────────
+  aiChat: (message: string, history: Array<{ role: "user" | "model"; text: string }>) =>
+    request<{ reply: string }>("/social/ai/support", { method: "POST", body: { message, history } }),
+  aiHistory: () => request<any>("/social/ai/history"),
+  summarize: (messages: Array<{ sender: string; content: string; timestamp?: string }>) =>
+    request<{ summary: string }>("/social/ai/summarize", { method: "POST", body: { messages } }),
+  suggestReplies: (messages: Array<{ sender: string; content: string }>, currentUserName: string) =>
+    request<{ suggestions: string[] }>("/social/ai/suggest-replies", { method: "POST", body: { messages, currentUserName } }),
+  translate: (text: string, targetLanguage = "vi") =>
+    request<{ translatedText: string; detectedLanguage: string }>("/social/ai/translate", { method: "POST", body: { text, targetLanguage } }),
+
+  // ── Quản trị ─────────────────────────────────────────
+  adminDashboard: () => request<{ stats: Record<string, number>; recentReports?: any[] }>("/admin/dashboard"),
+  adminReports: (status?: string) => request<{ reports: any[] }>(`/admin/reports${status && status !== "all" ? `?status=${enc(status)}` : ""}`),
+  adminPosts: (q?: string, status?: string) => {
+    const qs = new URLSearchParams();
+    if (q) qs.set("q", q);
+    if (status) qs.set("status", status);
+    return request<{ posts: any[] }>(`/social/admin/posts?${qs}`).then((r) => r.posts.map(mapFeedPost));
+  },
+  adminUpdatePost: (id: string, payload: { status?: string; visibility?: string }) => request(`/social/admin/posts/${enc(id)}`, { method: "PATCH", body: payload }),
+  adminDeletePost: (id: string) => request(`/social/admin/posts/${enc(id)}`, { method: "DELETE" }),
+  adminUsers: () => request<{ users: any[] }>("/moderator/users"),
+  adminUpdateUser: (id: number, payload: { accountStatus?: string; reason?: string; role?: string }) =>
+    request(`/social/admin/users/${id}`, { method: "PATCH", body: payload }),
+  adminDeleteUser: (id: number) => request(`/admin/users/${id}`, { method: "DELETE" }),
+  modDashboard: () => request<{ stats: Record<string, number>; reports: any[] }>("/moderator/dashboard"),
+  modReports: (status?: string) => request<{ reports: any[] }>(`/moderator/reports${status && status !== "all" ? `?status=${enc(status)}` : ""}`),
+  modReviewReport: (id: number, status: string, resolution?: string) =>
+    request(`/moderator/reports/${id}/status`, { method: "PATCH", body: { status, resolution } }),
+  modPost: (id: string, status: string, resolution?: string) => request(`/social/moderation/posts/${enc(id)}`, { method: "PATCH", body: { status, resolution } }),
+  modUserAction: (id: number, action: "warn" | "restrict" | "temp-lock" | "restore", reason?: string) =>
+    request(`/moderator/users/${id}/${action}`, { method: "PATCH", body: reason ? { reason } : {} }),
+};
+
+export type Me = AuthUser;

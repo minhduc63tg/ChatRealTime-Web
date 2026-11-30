@@ -1,26 +1,132 @@
 @import "tailwindcss";
 
+/* Dark mode theo class `dark` trên <html> (script trong <head> đặt trước khi vẽ → không chớp). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Token màu (đồng bộ với mobile: ChatRealTime-V2/src/global.css và src/theme/palette.ts).
+ * Giá trị ở :root là chế độ SÁNG, .dark ghi đè cho chế độ TỐI.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --c-primary: #7c3aed;
+  --c-primary-strong: #6d28d9;
+  --c-primary-soft: #ede9fe;
+  --c-primary-foreground: #ffffff;
+  --c-accent-from: #7c3aed;
+  --c-accent-to: #c026d3;
+
+  --c-background: #f7f5fb;
+  --c-foreground: #1a1523;
+  --c-surface: #ffffff;
+  --c-surface-secondary: #f1edf8;
+  --c-surface-elevated: #ffffff;
+  --c-muted: #f1edf8;
+  --c-muted-foreground: #6b6478;
+  --c-border: #e6e0f0;
+  --c-input: #f1edf8;
+
+  --c-danger: #dc2626;
+  --c-danger-soft: #fee2e2;
+  --c-success: #16a34a;
+  --c-success-soft: #dcfce7;
+  --c-warning: #d97706;
+  --c-warning-soft: #fef3c7;
+
+  --c-overlay: rgba(15, 10, 25, 0.45);
+  color-scheme: light;
+}
+
+.dark {
+  --c-primary: #8b5cf6;
+  --c-primary-strong: #a78bfa;
+  --c-primary-soft: #2a1f45;
+  --c-primary-foreground: #ffffff;
+  --c-accent-from: #8b5cf6;
+  --c-accent-to: #d946ef;
+
+  --c-background: #0e0b14;
+  --c-foreground: #f3f0f8;
+  --c-surface: #17131f;
+  --c-surface-secondary: #211b2c;
+  --c-surface-elevated: #2a2337;
+  --c-muted: #211b2c;
+  --c-muted-foreground: #a59db5;
+  --c-border: #2e2740;
+  --c-input: #211b2c;
+
+  --c-danger: #f87171;
+  --c-danger-soft: #3b1219;
+  --c-success: #4ade80;
+  --c-success-soft: #0f2a1a;
+  --c-warning: #fbbf24;
+  --c-warning-soft: #2e2208;
+
+  --c-overlay: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: var(--c-primary);
+  --color-primary-strong: var(--c-primary-strong);
+  --color-primary-soft: var(--c-primary-soft);
+  --color-primary-foreground: var(--c-primary-foreground);
+  --color-accent-from: var(--c-accent-from);
+  --color-accent-to: var(--c-accent-to);
+  --color-background: var(--c-background);
+  --color-foreground: var(--c-foreground);
+  --color-surface: var(--c-surface);
+  --color-surface-secondary: var(--c-surface-secondary);
+  --color-surface-elevated: var(--c-surface-elevated);
+  --color-muted: var(--c-muted);
+  --color-muted-foreground: var(--c-muted-foreground);
+  --color-border: var(--c-border);
+  --color-input: var(--c-input);
+  --color-danger: var(--c-danger);
+  --color-danger-soft: var(--c-danger-soft);
+  --color-success: var(--c-success);
+  --color-success-soft: var(--c-success-soft);
+  --color-warning: var(--c-warning);
+  --color-warning-soft: var(--c-warning-soft);
+  --color-overlay: var(--c-overlay);
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--c-background);
+  color: var(--c-foreground);
+}
+
+.bg-accent-gradient {
+  background-image: linear-gradient(135deg, var(--c-accent-from), var(--c-accent-to));
+}
+
+.text-accent-gradient {
+  background-image: linear-gradient(135deg, var(--c-accent-from), var(--c-accent-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Ẩn thanh cuộn ngang của danh sách chip mà vẫn cuộn được. */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
