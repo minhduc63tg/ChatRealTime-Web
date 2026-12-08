@@ -219,28 +219,99 @@ export const api = {
   translate: (text: string, targetLanguage = "vi") =>
     request<{ translatedText: string; detectedLanguage: string }>("/social/ai/translate", { method: "POST", body: { text, targetLanguage } }),
 
-  // ── Quản trị ─────────────────────────────────────────
-  adminDashboard: () => request<{ stats: Record<string, number>; recentReports?: any[] }>("/admin/dashboard"),
-  adminReports: (status?: string) => request<{ reports: any[] }>(`/admin/reports${status && status !== "all" ? `?status=${enc(status)}` : ""}`),
-  adminPosts: (q?: string, status?: string) => {
-    const qs = new URLSearchParams();
-    if (q) qs.set("q", q);
-    if (status) qs.set("status", status);
-    return request<{ posts: any[] }>(`/social/admin/posts?${qs}`).then((r) => r.posts.map(mapFeedPost));
-  },
-  adminUpdatePost: (id: string, payload: { status?: string; visibility?: string }) => request(`/social/admin/posts/${enc(id)}`, { method: "PATCH", body: payload }),
-  adminDeletePost: (id: string) => request(`/social/admin/posts/${enc(id)}`, { method: "DELETE" }),
-  adminUsers: () => request<{ users: any[] }>("/moderator/users"),
-  adminUpdateUser: (id: number, payload: { accountStatus?: string; reason?: string; role?: string }) =>
-    request(`/social/admin/users/${id}`, { method: "PATCH", body: payload }),
-  adminDeleteUser: (id: number) => request(`/admin/users/${id}`, { method: "DELETE" }),
-  modDashboard: () => request<{ stats: Record<string, number>; reports: any[] }>("/moderator/dashboard"),
-  modReports: (status?: string) => request<{ reports: any[] }>(`/moderator/reports${status && status !== "all" ? `?status=${enc(status)}` : ""}`),
-  modReviewReport: (id: number, status: string, resolution?: string) =>
-    request(`/moderator/reports/${id}/status`, { method: "PATCH", body: { status, resolution } }),
-  modPost: (id: string, status: string, resolution?: string) => request(`/social/moderation/posts/${enc(id)}`, { method: "PATCH", body: { status, resolution } }),
+  // ── Quản trị & kiểm duyệt (W7) ──────────────────────
+  // Admin dùng /admin/*, kiểm duyệt viên dùng /moderator/*; quyền thật do backend kiểm tra (S10).
+  adminDashboard: () => request<{ stats: Record<string, number>; recentUsers: StaffUser[]; recentReports: StaffReport[] }>("/admin/dashboard"),
+  modDashboard: () => request<{ stats: Record<string, number>; reports: StaffReport[]; reportedUsers: StaffUser[] }>("/moderator/dashboard"),
+  reports: (scope: "admin" | "moderator", status?: string) =>
+    request<{ reports: StaffReport[] }>(`/${scope}/reports${status && status !== "all" ? `?status=${enc(status)}` : ""}`).then((r) => r.reports),
+  reportDetail: (id: number) => request<{ report: StaffReport }>(`/moderator/reports/${id}`).then((r) => r.report),
+  reviewReport: (id: number, status: string, resolutionNote?: string) =>
+    request(`/moderator/reports/${id}/status`, { method: "PATCH", body: { status, resolutionNote } }),
+  assignReport: (id: number, assignedTo: number | null) => request(`/admin/reports/${id}/assign`, { method: "PATCH", body: { assignedTo } }),
+  moderatePost: (id: string, status: "published" | "hidden" | "deleted", resolutionNote?: string) =>
+    request(`/social/moderation/posts/${enc(id)}`, { method: "PATCH", body: { status, resolutionNote } }),
+  staffUsers: (scope: "admin" | "moderator", q = "", limit = 50) =>
+    request<{ users: StaffUser[] }>(`/${scope}/users?limit=${limit}${q ? `&q=${enc(q)}` : ""}`).then((r) =>
+      r.users.map((u) => ({ ...u, avatarUrl: resolveAssetUrl(u.avatarUrl) })),
+    ),
   modUserAction: (id: number, action: "warn" | "restrict" | "temp-lock" | "restore", reason?: string) =>
     request(`/moderator/users/${id}/${action}`, { method: "PATCH", body: reason ? { reason } : {} }),
+  adminUpdateUser: (id: number, payload: { accountStatus?: string; role?: string; reason?: string; restrictionReason?: string | null; lockedUntil?: string | null }) =>
+    request(`/admin/users/${id}/status`, { method: "PATCH", body: payload }),
+  adminDeleteUser: (id: number) => request(`/admin/users/${id}`, { method: "DELETE" }),
+  adminPosts: (q?: string, status?: string) => {
+    const qs = new URLSearchParams({ limit: "100" });
+    if (q) qs.set("q", q);
+    if (status && status !== "all") qs.set("status", status);
+    return request<{ posts: any[] }>(`/social/admin/posts?${qs}`).then((r) => r.posts.map(mapFeedPost));
+  },
+  moderators: () => request<{ moderators: StaffUser[] }>("/admin/moderators").then((r) => r.moderators),
+  createModerator: (payload: { username: string; password: string; displayName?: string; email?: string }) =>
+    request("/admin/moderators", { method: "POST", body: payload }),
+  updateModerator: (id: number, payload: { permissions?: string[]; role?: "MODERATOR" | "USER"; accountStatus?: string }) =>
+    request(`/admin/moderators/${id}/permissions`, { method: "PATCH", body: payload }),
+  auditLogs: (limit = 200) => request<{ logs: AuditLogEntry[] }>(`/admin/audit-logs?limit=${limit}`).then((r) => r.logs),
+  systemSettings: () => request<{ settings: Record<string, boolean>; updatedAt: string | null }>("/admin/settings"),
+  saveSystemSettings: (settings: Record<string, boolean>) =>
+    request<{ settings: Record<string, boolean> }>("/admin/settings", { method: "PATCH", body: { settings } }).then((r) => r.settings),
 };
 
 export type Me = AuthUser;
+
+export type StaffUser = {
+  id: number;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  role: string;
+  accountStatus: string;
+  isVerified: boolean;
+  lockedUntil: string | null;
+  warningCount: number;
+  restrictionReason: string | null;
+  permissions: string[];
+};
+
+export type StaffReport = {
+  id: number;
+  reportId: number;
+  status: "PENDING" | "IN_REVIEW" | "REVIEWED" | "RESOLVED" | "REJECTED";
+  targetType: "post" | "comment" | "message" | "user" | string;
+  targetId: string;
+  reason: string | null;
+  details: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  userId: number;
+  reporterName: string | null;
+  reviewerName: string | null;
+  assignedTo: number | null;
+  assigneeName: string | null;
+  target?: {
+    type: string;
+    id: string;
+    exists: boolean;
+    content?: string;
+    mediaUrl?: string | null;
+    status?: string;
+    visibility?: string;
+    postId?: string | null;
+    createdAt?: string;
+    author?: { id: number; username: string | null; fullName: string; avatarUrl: string | null; role: string; accountStatus: string; warningCount: number };
+  };
+};
+
+export type AuditLogEntry = {
+  auditLogId: number;
+  actorId: number | null;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  description: string | null;
+  createdAt: string;
+};

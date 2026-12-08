@@ -16,6 +16,7 @@ export type BubbleActions = {
   onPin: (m: Message) => void;
   onRecall: (m: Message) => void;
   onDeleteForMe: (m: Message) => void;
+  onTranslate: (m: Message) => void;
 };
 
 const STATUS_LABEL: Record<string, string> = { sent: "Đã gửi", delivered: "Đã nhận", seen: "Đã xem" };
@@ -82,6 +83,7 @@ export function MessageBubble({
   showName,
   showStatus,
   actions,
+  translation,
 }: {
   m: Message;
   mine: boolean;
@@ -89,6 +91,8 @@ export function MessageBubble({
   showName: boolean;
   showStatus: boolean;
   actions: BubbleActions;
+  /** Bản dịch AI (đang dịch: chuỗi rỗng). */
+  translation?: string;
 }) {
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -137,6 +141,7 @@ export function MessageBubble({
                 {menu ? (
                   <div role="menu" onMouseLeave={() => setMenu(false)} className={cn("absolute bottom-full z-30 mb-1 w-44 overflow-hidden rounded-2xl border border-border bg-surface-elevated py-1 shadow-xl", mine ? "right-0" : "left-0")}>
                     {[
+                      ...(m.content && ["text", "link"].includes(m.type) ? [{ label: "Dịch (AI)", run: () => actions.onTranslate(m) }] : []),
                       { label: "Chuyển tiếp", run: () => actions.onForward(m) },
                       { label: m.isPinned ? "Bỏ ghim" : "Ghim", run: () => actions.onPin(m) },
                       ...(m.content ? [{ label: "Sao chép", run: () => void navigator.clipboard.writeText(m.content) }] : []),
@@ -181,6 +186,14 @@ export function MessageBubble({
             </div>
           ) : null}
         </div>
+        {translation !== undefined ? (
+          <p className={cn("mt-1 max-w-full rounded-2xl border border-dashed border-border px-3 py-1.5 text-sm", mine && "text-right")}>
+            <span className="mr-1 inline-flex align-middle text-primary">
+              <Icon name="sparkles" size={13} />
+            </span>
+            {translation || "Đang dịch…"}
+          </p>
+        ) : null}
         {m.reactions.length ? (
           <button
             type="button"

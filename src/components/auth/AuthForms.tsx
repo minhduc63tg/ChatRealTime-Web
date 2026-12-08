@@ -10,6 +10,7 @@ import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { ApiError, api } from "@/lib/client-api";
 
 const API_ORIGIN = process.env.NEXT_PUBLIC_API_ORIGIN || "http://localhost:5000";
+const SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 /** Chỉ cho phép chuyển về đường dẫn nội bộ (chống open redirect). */
 export function safeNext(value: string | null) {
@@ -33,7 +34,8 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
 }
 
 function GoogleButton() {
-  const href = `${API_ORIGIN}/api/auth/google?redirectOnError=${encodeURIComponent(`${typeof window !== "undefined" ? window.location.origin : ""}/login`)}`;
+  // Dùng hằng NEXT_PUBLIC_SITE_URL (giống nhau ở server và trình duyệt), không đọc window lúc render → không lệch hydration.
+  const href = `${API_ORIGIN}/api/auth/google?redirectOnError=${encodeURIComponent(`${SITE_ORIGIN}/login`)}`;
   return (
     <a
       href={href}

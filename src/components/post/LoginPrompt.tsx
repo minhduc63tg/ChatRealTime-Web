@@ -10,8 +10,12 @@ const Ctx = createContext<(reason?: string) => void>(() => undefined);
 /** Hộp gợi ý đăng nhập khi khách bấm Thích/Bình luận… (không chặn việc đọc nội dung). */
 export function LoginPromptProvider({ children }: { children: React.ReactNode }) {
   const [reason, setReason] = useState<string | null>(null);
-  const open = useCallback((why?: string) => setReason(why || "tương tác với bài viết"), []);
-  const next = typeof window !== "undefined" ? encodeURIComponent(window.location.pathname + window.location.search) : "";
+  const [next, setNext] = useState("");
+  // Đọc URL hiện tại lúc mở hộp thoại (sự kiện phía client), không đọc window khi render.
+  const open = useCallback((why?: string) => {
+    setNext(encodeURIComponent(window.location.pathname + window.location.search));
+    setReason(why || "tương tác với bài viết");
+  }, []);
   return (
     <Ctx.Provider value={open}>
       {children}

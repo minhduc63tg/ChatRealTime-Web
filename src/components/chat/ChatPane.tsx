@@ -17,13 +17,14 @@ import { conversationPeer, conversationTitle, messagePreview, useChat } from "./
 import { MessageBubble, type BubbleActions } from "./MessageBubble";
 import { ChatComposer } from "./ChatComposer";
 import { ConversationInfo } from "./ConversationInfo";
+import { AiTools } from "./AiTools";
 
 const PAGE = 30;
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
 export function ChatPane({ conversationId }: { conversationId: string }) {
   const { user } = useAuth();
-  const { onlineUserIds } = useSocket();
+  const { onlineUserIds, connected } = useSocket();
   const { conversations, upsert, markLocalRead, typing } = useChat();
   const toast = useToast();
   const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -35,6 +36,9 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [newBelow, setNewBelow] = useState(0);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [inject, setInject] = useState<{ text: string; nonce: number } | null>(null);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const restoreFrom = useRef<number | null>(null);
@@ -197,6 +201,19 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
         const res: any = await api.recallMessage(m.id, "all");
         if (res?.chatMessage) replaceMessage(mapMessage(res.chatMessage, viewerId));
       }),
+    onTranslate: (m) => {
+      setTranslations((t) => ({ ...t, [m.id]: "" }));
+      void (async () => {
+        try {
+          // Dịch sang tiếng Việt; nếu tin vốn là tiếng Việt thì dịch sang tiếng Anh.
+          let res = await api.translate(m.content, "vi");
+          if (String(res.detectedLanguage || "").toLowerCase() === "vi") res = await api.translate(m.content, "en");
+          setTranslations((t) => ({ ...t, [m.id]: res.translatedText }));
+        } catch (e) {
+          setTranslations((t) => ({ ...t, [m.id]: errorMessage(e, "Không dịch được tin nhắn") }));
+        }
+      })();
+    },
     onDeleteForMe: (m) =>
       void guard(async () => {
         await api.deleteMessage(m.id);
@@ -254,10 +271,11 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
         )}
         {FEATURES.calls ? (
           <>
-            <IconButton icon="call" label="Gọi thoại" onClick={() => window.dispatchEvent(new CustomEvent("zc:start-call", { detail: { conversationId, callType: "voice" } }))} />
-            <IconButton icon="video" label="Gọi video" onClick={() => window.dispatchEvent(new CustomEvent("zc:start-call", { detail: { conversationId, callType: "video" } }))} />
+            <IconButton icon="call" label="Gọi thoại" disabled={!connected || Boolean(disabledReason)} onClick={() => window.dispatchEvent(new CustomEvent("zc:start-call", { detail: { conversationId, callType: "voice" } }))} />
+            <IconButton icon="video" label="Gọi video" disabled={!connected || Boolean(disabledReason)} onClick={() => window.dispatchEvent(new CustomEvent("zc:start-call", { detail: { conversationId, callType: "video" } }))} />
           </>
         ) : null}
+        {FEATURES.ai ? <IconButton icon="sparkles" label="Trợ lý AI: tóm tắt, gợi ý trả lời" onClick={() => setAiOpen(true)} disabled={!messages?.length} /> : null}
         <IconButton icon="info" label="Thông tin cuộc trò chuyện" onClick={() => setInfoOpen(true)} disabled={!conv} />
       </header>
 
@@ -305,6 +323,7 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
                       showName={Boolean(conv?.isGroup) && !sameAsPrev}
                       showStatus={isMine && m.id === lastMineId}
                       actions={actions}
+                      translation={translations[m.id]}
                     />
                   </li>
                 );
@@ -335,6 +354,7 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         viewerId={viewerId}
+        inject={inject}
         disabledReason={disabledReason}
         onSent={(m) => {
           stickToBottom.current = true;
@@ -343,6 +363,14 @@ export function ChatPane({ conversationId }: { conversationId: string }) {
       />
 
       {conv ? <ConversationInfo open={infoOpen} onClose={() => setInfoOpen(false)} conversation={conv} onChanged={() => void loadConversation()} /> : null}
+      <AiTools
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        messages={messages || []}
+        viewerId={viewerId}
+        viewerName={user?.fullName || "Tôi"}
+        onPickReply={(text) => setInject({ text, nonce: Date.now() })}
+      />
       <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} currentId={conversationId} />
     </div>
   );

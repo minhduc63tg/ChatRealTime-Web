@@ -19,6 +19,7 @@ export function ChatComposer({
   onSent,
   disabledReason,
   viewerId,
+  inject,
 }: {
   conversationId: string;
   replyTo: Message | null;
@@ -26,6 +27,8 @@ export function ChatComposer({
   onSent: (m: Message) => void;
   disabledReason?: string | null;
   viewerId?: number;
+  /** Chèn nội dung từ ngoài (gợi ý trả lời của AI); đổi `nonce` để chèn lại cùng nội dung. */
+  inject?: { text: string; nonce: number } | null;
 }) {
   const toast = useToast();
   const { socket } = useSocket();
@@ -39,6 +42,12 @@ export function ChatComposer({
   useEffect(() => {
     if (replyTo) inputRef.current?.focus();
   }, [replyTo]);
+
+  useEffect(() => {
+    if (!inject) return;
+    setText(inject.text);
+    inputRef.current?.focus();
+  }, [inject]);
 
   const setTyping = useCallback(
     function update(isTyping: boolean) {

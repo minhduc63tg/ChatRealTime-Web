@@ -193,7 +193,7 @@ export function ReportDialog({
         <legend className="mb-2 text-sm text-muted-foreground">Vì sao bạn báo cáo nội dung này?</legend>
         {REPORT_REASONS.map((item) => (
           <label key={item} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-secondary">
-            <input type="radio" name="reason" value={item} checked={reason === item} onChange={() => setReason(item)} className="accent-[var(--c-primary)]" />
+            <input type="radio" name="reason" value={item} checked={reason === item} onChange={() => setReason(item)} className="accent-primary" />
             <span className="text-sm font-medium">{item}</span>
           </label>
         ))}

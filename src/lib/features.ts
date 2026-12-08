@@ -5,11 +5,11 @@
 export const FEATURES = {
   messages: true,
   friends: true,
-  settings: false,
-  ai: false,
-  calls: false,
-  admin: false,
-  moderator: false,
+  settings: true,
+  ai: true,
+  calls: true,
+  admin: true,
+  moderator: true,
 } as const;
 
 /** Route → cờ tính năng (route không có trong bảng coi như đã sẵn sàng). */
