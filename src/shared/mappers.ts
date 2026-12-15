@@ -59,7 +59,7 @@ export function mapFeedPost(raw: any): PublicPost {
   const id = String(raw?.id ?? raw?._id ?? "");
   const content = String(raw?.content || "");
   const status = String(raw?.status || "published");
-  const visibility = raw?.visibility === "private" ? "private" : "public";
+  const visibility = raw?.visibility === "private" ? "private" : raw?.visibility === "friends" ? "friends" : "public";
   const isPublic = status === "published" && visibility === "public";
   let sharedPost: SharedPostPreview | null = null;
   if (raw?.sharedPost) {

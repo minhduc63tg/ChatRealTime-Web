@@ -93,7 +93,9 @@ function EditPostDialog({
 }) {
   const toast = useToast();
   const [content, setContent] = useState(initialContent);
-  const [visibility, setVisibility] = useState<"public" | "private">(initialVisibility === "private" ? "private" : "public");
+  const [visibility, setVisibility] = useState<"public" | "friends" | "private">(
+    initialVisibility === "private" ? "private" : initialVisibility === "friends" ? "friends" : "public",
+  );
   const [busy, setBusy] = useState(false);
   return (
     <Dialog
@@ -134,6 +136,7 @@ function EditPostDialog({
           onChange={setVisibility}
           options={[
             { value: "public", label: "Công khai" },
+            { value: "friends", label: "Bạn bè" },
             { value: "private", label: "Chỉ mình tôi" },
           ]}
         />

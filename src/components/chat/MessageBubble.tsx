@@ -65,7 +65,9 @@ function MessageContent({ m, mine }: { m: Message; mine: boolean }) {
             ) : null}
             <span className="block p-2.5">
               <span className="block text-xs font-bold">{meta.postAuthor || "Bài viết"}</span>
-              <span className="line-clamp-2 block text-sm opacity-90">{meta.postContent || "Xem bài viết"}</span>
+              <span className="line-clamp-2 block text-sm opacity-90">
+                {meta.restricted ? "🔒 Bài viết giới hạn người xem — mở để xem nếu bạn có quyền" : meta.postContent || "Xem bài viết"}
+              </span>
             </span>
           </Link>
         </div>

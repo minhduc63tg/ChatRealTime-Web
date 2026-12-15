@@ -208,7 +208,7 @@ function ShareDialog({ post, open, onClose }: { post: PublicPost; open: boolean;
             </Button>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">Bài riêng tư không thể chia sẻ lại.</p>
+          <p className="text-sm text-muted-foreground">Bài không công khai (bạn bè/riêng tư) không thể chia sẻ lại.</p>
         )}
       </div>
     </Dialog>

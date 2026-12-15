@@ -17,7 +17,7 @@ export function Composer({ onCreated }: { onCreated: (post: PublicPost) => void 
   const [content, setContent] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [visibility, setVisibility] = useState<"public" | "friends" | "private">("public");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -93,10 +93,11 @@ export function Composer({ onCreated }: { onCreated: (post: PublicPost) => void 
           Ảnh/Video
         </Button>
         <label className="flex items-center gap-1 rounded-xl px-2 text-sm font-semibold text-muted-foreground">
-          <Icon name={visibility === "public" ? "globe" : "lock"} size={16} />
+          <Icon name={visibility === "public" ? "globe" : visibility === "friends" ? "friends" : "lock"} size={16} />
           <span className="sr-only">Ai có thể xem</span>
-          <select value={visibility} onChange={(e) => setVisibility(e.target.value as "public" | "private")} className="bg-transparent py-1 outline-none">
+          <select value={visibility} onChange={(e) => setVisibility(e.target.value as "public" | "friends" | "private")} className="bg-transparent py-1 outline-none">
             <option value="public">Công khai</option>
+            <option value="friends">Bạn bè</option>
             <option value="private">Chỉ mình tôi</option>
           </select>
         </label>

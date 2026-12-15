@@ -58,9 +58,10 @@ const NO_ANSWER_TIMEOUT_MS = 30_000;
 function checkPresence(socket: { emit: (...args: any[]) => void }, userId: number): Promise<boolean> {
   return new Promise((resolve) => {
     const t = setTimeout(() => resolve(false), 1200);
-    socket.emit("presence:check", { userId }, (res: { online?: boolean }) => {
+    // `reachable`: đang kết nối và có chung hội thoại — gọi được kể cả khi người kia ẩn trạng thái hoạt động.
+    socket.emit("presence:check", { userId }, (res: { online?: boolean; reachable?: boolean }) => {
       clearTimeout(t);
-      resolve(Boolean(res?.online));
+      resolve(Boolean(res?.reachable ?? res?.online));
     });
   });
 }

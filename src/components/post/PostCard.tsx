@@ -61,7 +61,11 @@ export function PostCard({
               <RelativeTime date={post.createdAt} />
             )}
             <span aria-hidden="true">·</span>
-            <Icon name={visibility === "private" ? "lock" : "globe"} size={13} label={visibility === "private" ? "Chỉ mình tôi" : "Công khai"} />
+            <Icon
+              name={visibility === "private" ? "lock" : visibility === "friends" ? "friends" : "globe"}
+              size={13}
+              label={visibility === "private" ? "Chỉ mình tôi" : visibility === "friends" ? "Bạn bè" : "Công khai"}
+            />
           </p>
         </div>
         <PostMenu post={post} content={content} visibility={visibility} />
